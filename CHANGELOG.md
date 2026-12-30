@@ -2,6 +2,13 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。日期为 `YYYY-MM-DD`。
 
+## [未发布]
+
+### 兼容性
+
+- 适配 DSH 0.4.0：`remote.session.openWorkspacePath` 被移除，「用默认程序打开/显示文件位置」
+  改用 `remote.desktopFiles.open`（保留旧接口回退），并补 `remote.desktopFiles` 注入与体检项。
+
 ## [1.1.5] — 2026-11-02
 
 ### 修复

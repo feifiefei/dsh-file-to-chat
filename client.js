@@ -4337,33 +4337,37 @@ window.__ModuleLoader__.load({
       /**
        * 用系统的默认关联程序打开一个工作区路径（目录则是文件管理器）。
        *
-       * 走的是 **DSH 自己的 Session Remote**：`remote.session.openWorkspacePath`，
-       * 也就是右侧文档预览头部那个「打开」按钮用的同一个后端。宿主在 Windows 上
-       * 把路径交给 Explorer 的关联解析 —— 和双击完全同一条路。因此这里**不需要**
-       * 我们自带宿主路由（那还得重启应用才能挂上）。
+       * DSH 0.4.0 起，宿主把「打开/定位文件」能力移到 `remote.desktopFiles.open`
+       *（旧的 `remote.session.openWorkspacePath` 已移除）；旧版仍保留回退。
        *
-       * `request` 的形状照抄出厂实现：`{ path }` 打开、`{ path, action: 'reveal' }`
-       * 定位、`{ path, application }` 指定程序；返回 `{ ok, value }` 信封。
+       * `request`：`{ path }` 打开、`{ path, action: 'reveal' }` 定位、
+       * `{ path, application }` 指定程序；返回 `{ ok, value }` 信封。
        *
        * @returns Promise<true | string> —— true 表示宿主收下了，字符串是失败原因。
        */
       function openWithDefaultApp(path, action) {
-        var api = null
+        var remote = null
         try {
-          if (ctx.remote !== undefined && ctx.remote !== null) api = ctx.remote.session
+          if (ctx.remote !== undefined && ctx.remote !== null) remote = ctx.remote
         } catch (err) { void err }
-        if (api === null || api === undefined) {
+        if (remote === null || remote === undefined) {
           try {
-            var viaGet = typeof ctx.get === 'function' ? ctx.get('remote') : null
-            if (viaGet !== null && viaGet !== undefined) api = viaGet.session
+            remote = typeof ctx.get === 'function' ? ctx.get('remote') : null
           } catch (err) { void err }
         }
-        if (api === null || api === undefined || typeof api.openWorkspacePath !== 'function') {
-          return Promise.resolve('当前连接没有 openWorkspacePath 接口')
+        if (remote === null || remote === undefined) {
+          return Promise.resolve('当前连接没有 remote 服务')
         }
         var request = action === 'reveal' ? { path: path, action: 'reveal' } : { path: path }
+        var useDesktop = remote.desktopFiles !== undefined && remote.desktopFiles !== null
+          && typeof remote.desktopFiles.open === 'function'
+        var api = useDesktop ? remote.desktopFiles : remote.session
+        var method = useDesktop ? 'open' : 'openWorkspacePath'
+        if (api === undefined || api === null || typeof api[method] !== 'function') {
+          return Promise.resolve('当前连接没有 desktopFiles.open / openWorkspacePath 接口')
+        }
         return Promise.resolve()
-          .then(function () { return api.openWorkspacePath(request) })
+          .then(function () { return api[method](request) })
           .then(function (result) {
             if (result !== null && result !== undefined && result.ok === false) {
               return '系统里没有能打开它的程序'
@@ -5501,9 +5505,11 @@ window.__ModuleLoader__.load({
         var w = r !== undefined && r !== null ? r.workspaceFiles : undefined
         return w !== undefined && w !== null && (typeof w.read === 'function' || typeof w.readBytes === 'function')
       }],
-      ['默认程序打开', 'remote.session.openWorkspacePath', '右键「用默认程序打开」', function (ctx) {
+      ['默认程序打开', 'remote.desktopFiles.open / remote.session.openWorkspacePath', '右键「用默认程序打开」', function (ctx) {
         var r = ctx.get('remote')
-        var s = r !== undefined && r !== null ? r.session : undefined
+        if (r === undefined || r === null) return false
+        if (r.desktopFiles !== undefined && r.desktopFiles !== null && typeof r.desktopFiles.open === 'function') return true
+        var s = r.session
         return s !== undefined && s !== null && typeof s.openWorkspacePath === 'function'
       }]
     ]
@@ -5740,7 +5746,7 @@ window.__ModuleLoader__.load({
     }
 
     exports.name = 'dsh-file-to-chat'
-    exports.inject = ['slots', 'sessions', 'conversation', 'remote', 'remote.workspaceFiles', 'remote.session']
+    exports.inject = ['slots', 'sessions', 'conversation', 'remote', 'remote.workspaceFiles', 'remote.session', 'remote.desktopFiles']
     exports.apply = apply
 
     return module.exports
